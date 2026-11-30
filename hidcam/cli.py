@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
+from pathlib import Path
 
 from . import profiles, protocol, transport
 
@@ -265,6 +267,148 @@ def cmd_raw(args) -> int:
     return 0 if reply.ok else 1
 
 
+def cmd_test(args) -> int:
+    """Read every readable control and report whether the camera answers."""
+    profile, device = _profile_and_device(args)
+
+    print(f"{profile.name} at {device.path}")
+    failures = 0
+    slowest = 0.0
+    started = time.monotonic()
+
+    for name, feature in profile.features.items():
+        if feature.get_cmd is None:
+            continue
+
+        began = time.monotonic()
+        try:
+            reply = _transact(args, profile, device, feature.get_cmd, b"")
+        except TimeoutError:
+            failures += 1
+            print(f"  {name:<22} TIMEOUT")
+            continue
+
+        elapsed = (time.monotonic() - began) * 1000
+        slowest = max(slowest, elapsed)
+
+        if not reply.ok:
+            failures += 1
+            print(f"  {name:<22} REJECTED status=0x{reply.status:02x}")
+        else:
+            print(f"  {name:<22} {feature.decode(reply.payload)}  ({elapsed:.0f} ms)")
+
+    total = (time.monotonic() - started) * 1000
+    answered = len([f for f in profile.features.values() if f.get_cmd is not None])
+
+    print()
+    if failures:
+        print(f"FAIL: {failures} of {answered} controls did not answer ({total:.0f} ms)")
+        return 1
+
+    print(f"OK: {answered} controls answered in {total:.0f} ms (slowest {slowest:.0f} ms)")
+    return 0
+
+
+def cmd_dump(args) -> int:
+    """Snapshot every readable control as JSON, raw payload included."""
+    profile, device = _profile_and_device(args)
+
+    settings = {}
+    for name, feature in profile.features.items():
+        if feature.get_cmd is None:
+            continue
+        try:
+            reply = _transact(args, profile, device, feature.get_cmd, b"")
+        except TimeoutError:
+            settings[name] = {"error": "timeout"}
+            continue
+        if not reply.ok:
+            settings[name] = {"error": f"status 0x{reply.status:02x}"}
+            continue
+        settings[name] = {
+            "raw": reply.payload.hex(),
+            "value": feature.decode(reply.payload),
+        }
+
+    print(json.dumps(
+        {
+            "profile": profile.name,
+            "device": device.ids,
+            "path": device.path,
+            "settings": settings,
+        },
+        indent=2,
+    ))
+    return 0
+
+
+def cmd_apply(args) -> int:
+    """Restore a snapshot, writing only the values that differ."""
+    profile, device = _profile_and_device(args)
+
+    try:
+        document = json.loads(Path(args.file).read_text())
+    except (OSError, json.JSONDecodeError) as exc:
+        _fail(f"cannot read {args.file}: {exc}")
+
+    plan = []
+    for name, entry in document.get("settings", {}).items():
+        if "raw" not in entry:
+            continue
+        try:
+            feature = profile.feature(name)
+        except profiles.ProfileError:
+            print(f"skipping {name}: not in this profile", file=sys.stderr)
+            continue
+        if feature.set_cmd is None:
+            continue
+
+        payload = bytes.fromhex(entry["raw"])
+        if feature.get_cmd is not None:
+            try:
+                current = _transact(args, profile, device, feature.get_cmd, b"")
+            except TimeoutError:
+                current = None
+            if current is not None and current.payload[: len(payload)] == payload:
+                continue
+
+        plan.append((feature, payload))
+
+    if not plan:
+        print("Already matches the snapshot, nothing to write.")
+        return 0
+
+    for feature, payload in plan:
+        print(f"  {feature.name:<22} -> {feature.decode(payload)}")
+
+    if args.dry_run:
+        print("Dry run, nothing written.")
+        return 0
+
+    if not args.yes and sys.stdin.isatty():
+        print(f"Write {len(plan)} value(s)? [y/N] ", end="", flush=True)
+        if input().strip().lower() not in {"y", "yes"}:
+            print("Aborted.")
+            return 1
+
+    failures = 0
+    for feature, payload in plan:
+        try:
+            reply = _transact(args, profile, device, feature.set_cmd, payload)
+        except TimeoutError:
+            print(f"  {feature.name:<22} no acknowledgement", file=sys.stderr)
+            failures += 1
+            continue
+        if not reply.ok:
+            print(f"  {feature.name:<22} rejected", file=sys.stderr)
+            failures += 1
+
+    if failures:
+        _fail(f"{failures} value(s) were not written")
+    print(f"Wrote {len(plan)} value(s).")
+    return 0
+
+
 # -- parser ----------------------------------------------------------------
 
 
@@ -316,6 +460,18 @@ def build_parser() -> argparse.ArgumentParser:
     p_raw.add_argument("--value", type=lambda v: int(v, 0))
     p_raw.add_argument("--bytes", help="hex payload, e.g. 01,00,01")
     p_raw.set_defaults(func=cmd_raw)
+
+    p_test = sub.add_parser("test", help="read every control and report health")
+    p_test.set_defaults(func=cmd_test)
+
+    p_dump = sub.add_parser("dump", help="snapshot every control as JSON")
+    p_dump.set_defaults(func=cmd_dump)
+
+    p_apply = sub.add_parser("apply", help="restore a snapshot")
+    p_apply.add_argument("file")
+    p_apply.add_argument("-y", "--yes", action="store_true")
+    p_apply.add_argument("-n", "--dry-run", action="store_true")
+    p_apply.set_defaults(func=cmd_apply)
 
     return parser
 

@@ -68,6 +68,9 @@ hidcam set frame_rate 60
 hidcam set exposure_roi full
 hidcam set flip horizontal
 hidcam reset                    # factory defaults
+hidcam test                     # read every control, report health
+hidcam dump > camera.json       # snapshot every value
+hidcam apply camera.json        # restore, writing only what differs
 ```
 
 Struct features take `--field name=value`:
@@ -87,6 +90,39 @@ hidcam raw --cmd 0x0e --bytes 01,00,01   # explicit payload
 
 Add `--json` for machine-readable output, `--device /dev/hidrawN` to pick a
 node, `--profile NAME` to force a profile.
+
+### Health check
+
+`hidcam test` reads every readable control and prints the round-trip time for
+each one. It answers the question you actually ask when a camera misbehaves:
+*does it answer at all?*
+
+```
+$ hidcam test
+e-con See3CAM_24CUG at /dev/hidraw14
+  special_effect         normal(1)  (51 ms)
+  ...
+  stream_mode            mode=master(0) auto_lock=0  (51 ms)
+
+OK: 13 controls answered in 1796 ms (slowest 1184 ms)
+```
+
+Exit status is 1 if anything timed out or was rejected, so it drops straight
+into a CI step or a boot script.
+
+### Snapshots
+
+`hidcam dump` writes every value to JSON, including the raw payload, so it
+round-trips exactly:
+
+```bash
+hidcam dump > rig-a.json
+hidcam apply rig-a.json --dry-run    # show what would change
+hidcam apply rig-a.json              # write only the values that differ
+```
+
+Useful when several cameras must be configured identically, or when you want a
+known-good state to return to after experimenting.
 
 ## How it works
 
