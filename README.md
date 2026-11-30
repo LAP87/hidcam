@@ -157,6 +157,29 @@ total silence, with nothing at all in `dmesg`.
 **`did not answer within 5s`.** Something else is holding the node, or the
 camera is in a bad state. Replug it.
 
+On the e-con See3CAM_24CUG the status LED tells you which: **red** means it is
+running normally, **yellow** means it has hung (typically after being left in
+trigger mode) and needs to be unplugged and replugged.
+
+## Trigger mode
+
+Verified on hardware. `hidcam set stream_mode --field mode=trigger` stops the
+stream completely: the camera waits for a trigger and delivers nothing, so
+`v4l2-ctl` and OpenCV simply block. Setting `mode=master` resumes immediately,
+with no replug needed.
+
+Two things worth knowing:
+
+- The camera **does not acknowledge** the write when it enters trigger mode.
+  The value lands anyway, so `hidcam` falls back to reading it back and says so.
+- This model has **no software trigger command** in its HID map, and Linux does
+  not implement UVC's still-image trigger. Trigger mode is only useful if
+  something is wired to the camera's trigger input.
+
+If you leave a camera in trigger mode and it stops answering HID entirely, the
+status LED usually tells you: red is normal, yellow means it has hung. Unplug
+and replug.
+
 ## Safety
 
 Reading is safe. **Writing an unknown command can leave a camera unresponsive**
