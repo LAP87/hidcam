@@ -193,9 +193,10 @@ total silence, with nothing at all in `dmesg`.
 **`did not answer within 5s`.** Something else is holding the node, or the
 camera is in a bad state. Replug it.
 
-On the e-con See3CAM_24CUG the status LED tells you which: **red** means it is
-running normally, **yellow** means it has hung (typically after being left in
-trigger mode) and needs to be unplugged and replugged.
+On the e-con See3CAM_24CUG the status LED follows the streaming state, not
+health: **red** when idle, **yellow/orange** while streaming. A camera that has
+hung in trigger mode also shows yellow, so the LED cannot tell a working camera
+from a stuck one — but red means nothing is streaming.
 
 ## Trigger mode
 
@@ -212,9 +213,10 @@ Two things worth knowing:
   not implement UVC's still-image trigger. Trigger mode is only useful if
   something is wired to the camera's trigger input.
 
-If you leave a camera in trigger mode and it stops answering HID entirely, the
-status LED usually tells you: red is normal, yellow means it has hung. Unplug
-and replug.
+If you leave a camera in trigger mode and it stops answering HID entirely,
+unplug and replug it. The status LED will not help: it is yellow both while
+streaming normally and while hung, because it tracks the streaming state rather
+than health.
 
 ## Safety
 
