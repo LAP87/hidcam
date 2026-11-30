@@ -79,7 +79,7 @@ def read_firmware(channel, timeout: float = 5.0) -> str:
         [0]=0x40  [1]=major  [2]=minor  [3..4]=sdk  [5..6]=svn
     """
     command = 0x40
-    reply = channel.transact(encode(command, 0x00))
+    reply = channel.transact(encode(command, 0x00), expect=(command,))
 
     if reply[0] != command:
         raise ProtocolError(f"firmware reply starts with 0x{reply[0]:02x}, expected 0x40")

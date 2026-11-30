@@ -77,7 +77,7 @@ class FakeChannel:
         self.reply = reply
         self.sent = None
 
-    def transact(self, report: bytes) -> bytes:
+    def transact(self, report: bytes, expect=None) -> bytes:
         self.sent = report
         return self.reply
 

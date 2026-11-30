@@ -154,7 +154,7 @@ help = "Frames captured per trigger"
 get = 0x1b
 set = 0x1c
 kind = "struct"
-help = "master = free running, trigger = one frame per trigger"
+help = "master = free running, trigger = one frame per trigger. Trigger mode can leave the camera unresponsive until it is replugged."
 
 [[features.stream_mode.fields]]
 name = "mode"

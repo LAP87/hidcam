@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import select
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -114,15 +115,52 @@ class Channel:
             os.close(self._fd)
             self._fd = None
 
-    def transact(self, report: bytes) -> bytes:
-        """Write one report and return the reply."""
+    def _drain(self) -> int:
+        """Discard replies left over from earlier requests.
+
+        A camera that is reconfiguring can answer after our timeout has
+        expired. That stale reply would otherwise be read as the answer to the
+        next request, which shifts every following exchange by one.
+        """
         if self._fd is None:
             raise RuntimeError("channel is not open")
 
+        discarded = 0
+        while True:
+            ready, _, _ = select.select([self._fd], [], [], 0)
+            if not ready:
+                return discarded
+            try:
+                os.read(self._fd, 256)
+            except BlockingIOError:
+                return discarded
+            discarded += 1
+
+    def transact(self, report: bytes, expect: tuple[int, int] | None = None) -> bytes:
+        """Write one report and return the matching reply.
+
+        When ``expect`` is given, replies that belong to another command are
+        discarded and the wait continues until the deadline.
+        """
+        if self._fd is None:
+            raise RuntimeError("channel is not open")
+
+        self._drain()
         os.write(self._fd, report)
 
-        ready, _, _ = select.select([self._fd], [], [], self.timeout)
-        if not ready:
-            raise TimeoutError(f"{self.path} did not answer within {self.timeout}s")
+        deadline = time.monotonic() + self.timeout
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError(f"{self.path} did not answer within {self.timeout}s")
 
-        return os.read(self._fd, len(report))
+            ready, _, _ = select.select([self._fd], [], [], remaining)
+            if not ready:
+                raise TimeoutError(f"{self.path} did not answer within {self.timeout}s")
+
+            reply = os.read(self._fd, len(report))
+            if expect is None:
+                return reply
+            if tuple(reply[: len(expect)]) == expect:
+                return reply
+            # A reply to something else. Keep waiting for ours.

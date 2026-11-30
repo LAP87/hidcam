@@ -143,7 +143,10 @@ def cmd_info(args) -> int:
 
 def _transact(args, profile, device, command: int, payload: bytes) -> protocol.Reply:
     with transport.Channel(device.path, args.timeout) as channel:
-        raw = channel.transact(protocol.encode(profile.control, command, payload))
+        raw = channel.transact(
+            protocol.encode(profile.control, command, payload),
+            expect=(profile.control, command),
+        )
     return protocol.decode(raw, profile.control, command)
 
 
@@ -174,7 +177,29 @@ def cmd_set(args) -> int:
         _fail(f"{args.feature} is read-only")
 
     payload = feature.encode(_struct_value(args, feature))
-    reply = _transact(args, profile, device, feature.set_cmd, payload)
+
+    try:
+        reply = _transact(args, profile, device, feature.set_cmd, payload)
+    except TimeoutError:
+        # Changing the streaming state makes some cameras drop the reply to the
+        # write. The write still lands, so confirm it with a read instead of
+        # reporting a failure.
+        reply = None
+
+    if reply is None:
+        if feature.get_cmd is None:
+            _fail(f"{args.feature}: the camera did not acknowledge the write")
+        check = _transact(args, profile, device, feature.get_cmd, b"")
+        if check.ok and check.payload[: len(payload)] == payload:
+            if not args.quiet:
+                print(
+                    f"{args.feature} = {feature.decode(check.payload)}"
+                    "  (read back; the camera did not acknowledge)"
+                )
+            return 0
+        _fail(
+            f"{args.feature}: no acknowledgement and the value did not stick"
+        )
 
     if not reply.ok:
         _fail(f"{args.feature}: the camera rejected the value (status 0x{reply.status:02x})")
