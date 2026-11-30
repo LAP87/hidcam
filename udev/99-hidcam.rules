@@ -1,12 +1,18 @@
-# hidraw nodes are root-only by default. Grant the logged-in user access to
-# cameras that have a hidcam profile, so the tool works without sudo.
+# hidraw nodes are root-only by default. Grant access so hidcam works without
+# sudo.
+#
+# TAG+="uaccess" lets systemd-logind grant the active session access, which is
+# the same mechanism used for webcams and sound cards. It is the preferred
+# mechanism, but on some systems logind does not apply the ACL to hidraw nodes
+# even though the tag is set. MODE/GROUP is the deterministic fallback: the
+# group must exist and your user must be in it.
 #
 # Install:
 #   sudo cp udev/99-hidcam.rules /etc/udev/rules.d/
-#   sudo udevadm control --reload-rules && sudo udevadm trigger
+#   sudo udevadm control --reload-rules
+#   sudo udevadm trigger --action=change --subsystem-match=hidraw
 #
-# TAG+="uaccess" lets systemd-logind grant the active session access, which
-# is the same mechanism used for webcams and sound cards.
+# If your distro has no "video" group, change it to "plugdev" or your own.
 
 # e-con Systems See3CAM_24CUG
-SUBSYSTEM=="hidraw", ATTRS{idVendor}=="2560", ATTRS{idProduct}=="c128", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="2560", ATTRS{idProduct}=="c128", TAG+="uaccess", MODE="0660", GROUP="video"

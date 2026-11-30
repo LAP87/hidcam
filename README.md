@@ -104,7 +104,7 @@ No ioctls, no driver, no root once the udev rule is in place.
 
 | Device | Status |
 |---|---|
-| e-con See3CAM_24CUG | all 13 settings implemented |
+| e-con See3CAM_24CUG | all 13 settings, verified on hardware (firmware 1.9.387.8) |
 
 A device is supported when there is a profile for it in `hidcam/profiles/`. Adding one
 is usually a matter of copying the vendor's command constants into a TOML file —
@@ -135,6 +135,27 @@ optionally `values`, `width` and `default`.
 
 Test it with `hidcam features`, then `hidcam get` before `hidcam set` — reads
 are always safe, writes are not.
+
+## Troubleshooting
+
+**`Permission denied` on `/dev/hidrawN`.** The udev rule is not in effect. On
+some systems systemd-logind does not apply the `uaccess` ACL to hidraw nodes
+even though the tag is set — verify with `getfacl /dev/hidrawN`. The shipped
+rule therefore also sets `MODE="0660", GROUP="video"`. Make sure your user is
+in that group, then reload:
+
+```bash
+sudo cp udev/99-hidcam.rules /etc/udev/rules.d/
+sudo udevadm control --reload-rules
+sudo udevadm trigger --action=change --subsystem-match=hidraw
+```
+
+**`no hidraw device with ID ...`.** Run `hidcam list` and `lsusb`. Some cameras
+only enumerate on a real USB 3 SuperSpeed port — a USB 2 port or hub gives
+total silence, with nothing at all in `dmesg`.
+
+**`did not answer within 5s`.** Something else is holding the node, or the
+camera is in a bad state. Replug it.
 
 ## Safety
 
