@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hidcam"
+version = "0.1.0"
+description = "Control UVC camera settings that live in a vendor HID channel"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "GPL-3.0-only" }
+keywords = ["uvc", "hid", "hidraw", "camera", "linux", "machine-vision"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: Multimedia :: Video :: Capture",
+    "Topic :: System :: Hardware",
+]
+dependencies = []
+
+[project.scripts]
+hidcam = "hidcam.cli:main"
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[tool.setuptools]
+packages = ["hidcam"]
+
+[tool.setuptools.package-data]
+hidcam = ["profiles/*.toml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

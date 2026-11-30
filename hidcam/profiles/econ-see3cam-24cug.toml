@@ -1,0 +1,170 @@
+# e-con Systems See3CAM_24CUG
+# AR0234CS, 2.3 MP global shutter, USB 3.2 Gen 1 (SuperSpeed only).
+#
+# The command map below is derived from e-con's QtCAM, which is GPL-3.0:
+#   https://github.com/econsysqtcam/qtcam  ->  src/see3cam_24cug.h
+# See NOTICE in README.md.
+#
+# Report layout (65 bytes):
+#   out  [0]=report id  [1]=0xA8  [2]=command  [3..6]=payload
+#   in   [0]=0xA8       [1]=command  [2..5]=payload  [6]=status (1=ok, 0=fail)
+
+[device]
+name = "e-con See3CAM_24CUG"
+vid = 0x2560
+pid = 0xc128
+control = 0xa8
+report_length = 65
+
+[features.special_effect]
+get = 0x03
+set = 0x04
+kind = "enum"
+help = "ISP colour effect"
+
+[features.special_effect.values]
+normal = 0x01
+black_white = 0x04
+greyscale = 0x07
+negative = 0x08
+sketch = 0x10
+
+[features.denoise]
+get = 0x05
+set = 0x06
+kind = "u8"
+help = "Denoise strength"
+
+[features.exposure_roi]
+get = 0x07
+set = 0x08
+kind = "struct"
+help = "Where auto exposure meters. x/y/window only apply to manual."
+
+[[features.exposure_roi.fields]]
+name = "mode"
+values = { face = 0x00, full = 0x01, manual = 0x02, disabled = 0x03 }
+
+[[features.exposure_roi.fields]]
+name = "x"
+default = 0
+
+[[features.exposure_roi.fields]]
+name = "y"
+default = 0
+
+[[features.exposure_roi.fields]]
+name = "window"
+default = 0
+
+[features.q_factor]
+get = 0x09
+set = 0x0a
+kind = "u8"
+min = 1
+max = 100
+help = "MJPEG quality factor"
+
+[features.flip]
+get = 0x0b
+set = 0x0c
+kind = "enum"
+help = "Sensor orientation"
+
+[features.flip.values]
+none = 0x00
+horizontal = 0x01
+vertical = 0x02
+both = 0x03
+
+[features.face_detect]
+get = 0x0d
+set = 0x0e
+kind = "struct"
+help = "Face detection, and whether boxes are drawn into the stream"
+
+[[features.face_detect.fields]]
+name = "enable"
+values = { off = 0x00, on = 0x01 }
+
+[[features.face_detect.fields]]
+name = "embed"
+values = { off = 0x00, on = 0x01 }
+
+[[features.face_detect.fields]]
+name = "overlay"
+values = { off = 0x00, on = 0x01 }
+
+[features.smile_detection]
+get = 0x0f
+set = 0x10
+kind = "struct"
+
+[[features.smile_detection.fields]]
+name = "enable"
+values = { off = 0x00, on = 0x01 }
+
+[[features.smile_detection.fields]]
+name = "embed"
+values = { off = 0x00, on = 0x01 }
+
+[features.exposure_compensation]
+get = 0x11
+set = 0x12
+kind = "u32"
+min = 50
+max = 100000000
+help = "Exposure compensation, 32-bit"
+
+[features.frame_rate]
+get = 0x13
+set = 0x14
+kind = "u8"
+help = "Frame rate. Unlike UVC this is not limited to the advertised intervals."
+
+[features.strobe]
+get = 0x15
+set = 0x16
+kind = "enum"
+help = "Strobe/flash output, fired in step with the exposure"
+
+[features.strobe.values]
+off = 0x00
+strobe = 0x01
+
+[features.flicker]
+get = 0x17
+set = 0x18
+kind = "enum"
+help = "Flicker avoidance. Mirrors V4L2 power_line_frequency."
+
+[features.flicker.values]
+auto = 0x00
+50hz = 0x01
+60hz = 0x02
+disable = 0x03
+
+[features.burst_length]
+get = 0x19
+set = 0x1a
+kind = "u8"
+help = "Frames captured per trigger"
+
+[features.stream_mode]
+get = 0x1b
+set = 0x1c
+kind = "struct"
+help = "master = free running, trigger = one frame per trigger"
+
+[[features.stream_mode.fields]]
+name = "mode"
+values = { master = 0x00, trigger = 0x01 }
+
+[[features.stream_mode.fields]]
+name = "auto_lock"
+default = 0
+
+[features.reset]
+set = 0xff
+kind = "none"
+help = "Restore factory defaults"
