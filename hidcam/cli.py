@@ -11,6 +11,7 @@ from pathlib import Path
 from . import profiles, protocol, transport
 
 RESET_FEATURE = "reset"
+FIRST_ATTEMPT_TIMEOUT = 2.0
 
 
 def _fail(message: str) -> "NoReturn":  # type: ignore[name-defined]
@@ -143,13 +144,33 @@ def cmd_info(args) -> int:
     return 0
 
 
-def _transact(args, profile, device, command: int, payload: bytes) -> protocol.Reply:
-    with transport.Channel(device.path, args.timeout) as channel:
-        raw = channel.transact(
-            protocol.encode(profile.control, command, payload),
-            expect=(profile.control, command),
-        )
-    return protocol.decode(raw, profile.control, command)
+def _transact(args, profile, device, command: int, payload: bytes, timeout: float | None = None):
+    """Send one command, retrying when the camera drops it.
+
+    The first HID command after a stream stops is frequently swallowed: the
+    write is accepted but no reply ever comes, and an immediate retry answers
+    in about 100 ms. Measured on a See3CAM_24CUG, 8 of 10 first attempts after
+    a stream were lost and all of them succeeded on the second try.
+    """
+    attempts = max(1, getattr(args, "retries", 0) + 1)
+    wait = args.timeout if timeout is None else timeout
+    last_error: TimeoutError | None = None
+
+    for attempt in range(attempts):
+        # A working camera answers in about 100 ms. Waiting the full timeout on
+        # the first attempt only makes a dropped command feel slow.
+        attempt_wait = min(wait, FIRST_ATTEMPT_TIMEOUT) if attempt == 0 else wait
+        try:
+            with transport.Channel(device.path, attempt_wait) as channel:
+                raw = channel.transact(
+                    protocol.encode(profile.control, command, payload),
+                    expect=(profile.control, command),
+                )
+            return protocol.decode(raw, profile.control, command)
+        except TimeoutError as exc:
+            last_error = exc
+
+    raise last_error  # type: ignore[misc]
 
 
 def cmd_get(args) -> int:
@@ -282,7 +303,7 @@ def cmd_test(args) -> int:
 
         began = time.monotonic()
         try:
-            reply = _transact(args, profile, device, feature.get_cmd, b"")
+            reply = _transact(args, profile, device, feature.get_cmd, b"", timeout=min(args.timeout, 3.0))
         except TimeoutError:
             failures += 1
             print(f"  {name:<22} TIMEOUT")
@@ -423,6 +444,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--timeout", type=float, default=transport.DEFAULT_TIMEOUT,
         help="reply timeout in seconds (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--retries", type=int, default=2,
+        help="retries when the camera drops a command (default: %(default)s)",
     )
     parser.add_argument("--json", action="store_true", help="machine readable output")
 

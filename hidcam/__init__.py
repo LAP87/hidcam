@@ -6,7 +6,7 @@ vendor-specific HID channel that the Linux kernel never touches. hidcam
 talks to that channel directly.
 """
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 from .protocol import ProtocolError, Reply, decode, encode
 from .transport import Channel, Device, DeviceBusy, DeviceNotFound, find, scan

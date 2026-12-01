@@ -193,6 +193,14 @@ total silence, with nothing at all in `dmesg`.
 **`did not answer within 5s`.** Something else is holding the node, or the
 camera is in a bad state. Replug it.
 
+**The first command after streaming stops is dropped.** Measured on a
+See3CAM_24CUG: right after `v4l2-ctl` or OpenCV releases the video node, roughly
+eight out of ten HID commands are swallowed — the write is accepted but no
+reply ever arrives, even with a 20 s timeout. An immediate retry answers in
+about 100 ms. `hidcam` therefore retries by default (`--retries`, default 2)
+and caps the first attempt at 2 s, so a dropped command costs about 2 s
+instead of the full timeout. Found by running a camera for seven hours.
+
 On the e-con See3CAM_24CUG the status LED follows the streaming state, not
 health: **red** when idle, **yellow/orange** while streaming. A camera that has
 hung in trigger mode also shows yellow, so the LED cannot tell a working camera
